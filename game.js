@@ -622,13 +622,8 @@
         if (extra !== type) { curKind = 'x-' + extra; B[extra](y - 3.5, q, r); }
       }
       slack = rho; if (type !== 'staircase') L.path.push({ x: q.x, z: q.z, y, type, rho: type === 'rotPlate' ? rho : 0, pl: type === 'rotPlate' ? L.plates[L.plates.length - 1] : null });
-      // Sterne
       last = type; p = q;
     }
-    // Sterne: 3 Stück auf dem Weg (bei schwer etwas abseits)
-    const gemLayers = [];
-    while (gemLayers.length < 3 && gemLayers.length < P.layers - 1) { const k = 1 + Math.floor(rnd() * (P.layers - 1)); if (!gemLayers.includes(k)) gemLayers.push(k); }
-    // Pfadpunkte erneut aus den Platten/Hindernissen lesen ist aufwendig – stattdessen Sterne in die Mitte zwischen zwei Schichten nahe der Lochmitte
     // Ziel-Becken
     const qPool = stepFrom(p, Math.max(2, reachBase - slack), P.pool + 0.5);
     const pool = { x: qPool.x, z: qPool.z, hw: P.pool, move: d > 0.82 && rnd() < 0.45 ? { amp: Math.min(3, lim(P.pool) - Math.abs(qPool.x)), spd: 0.5 + d * 0.3 } : null, bx: qPool.x };
@@ -678,17 +673,6 @@
     group.add(water, rim, beam);
     L.poolMeshes = [water, rim, beam];
 
-    // ---- Sterne zwischen den Schichten (über dem Loch der nächsten Schicht = erreichbar) ----
-    for (const k of gemLayers) {
-      const y = L.layerYs[k] + P.spacing * 0.5;
-      // Ziel = Mitte des sicheren Lochs der Schicht k (falls Platte vorhanden) sonst irgendwo frei
-      let gx = L.path[k].x, gz = L.path[k].z;
-      const off = d > 0.5 ? rr(0, 2.5 + d * 2) : rr(0, 1.2), a = rnd() * 6.28;
-      gx = clamp(gx + Math.cos(a) * off, -S + 1.5, S - 1.5); gz = clamp(gz + Math.sin(a) * off, -S + 1.5, S - 1.5);
-      if (k === 0) continue;
-      const m = new T.Mesh(gemGeo, gemMat); m.position.set(gx, y, gz); group.add(m);
-      L.gems.push({ x: gx, y, z: gz, mesh: m, taken: false });
-    }
     // Hintergrund / Nebel
     scene.fog.color.set(th.bg); scene.background.set(th.bg);
     scene.fog.far = 60 + 60 * (th.light || 1);
@@ -696,17 +680,6 @@
     level = L;
     return L;
   }
-  // Stern-Modell
-  const gemGeo = (() => {
-    const sh = new T.Shape();
-    for (let i = 0; i < 10; i++) { const r = i % 2 ? 0.38 : 0.85, a = Math.PI / 2 + i * Math.PI / 5; if (i === 0) sh.moveTo(Math.cos(a) * r, Math.sin(a) * r); else sh.lineTo(Math.cos(a) * r, Math.sin(a) * r); }
-    const g = new T.ExtrudeGeometry(sh, { depth: 0.25, bevelEnabled: true, bevelSize: 0.06, bevelThickness: 0.06, bevelSegments: 1 });
-    g.center(); g.rotateX(-Math.PI / 2); return g;
-  })();
-  const gemMat = new T.MeshLambertMaterial({ color: '#ffd43b', emissive: '#f59f00', emissiveIntensity: 0.6 });
-
-  // erste Lochmitte jeder Platte merken (für Sterne) – Patch in addPlate über Wrapper
-  // (wird beim Bauen gesetzt; siehe unten)
 
   // ---------- Kollision ----------
   function hitBox(o, px, py, pz, r) {
@@ -734,49 +707,95 @@
     return false;
   }
 
-  // ---------- Spieler ----------
-  const SKINS = [
-    { name: 'Springer', need: 0, body: '#4dabf7', head: '#ffd8a8', extra: null },
-    { name: 'Viktor', need: 30, body: '#343a40', head: '#f1e3d3', extra: 'hut' },
-    { name: 'Walross', need: 90, body: '#8d6e53', head: '#8d6e53', extra: 'zaehne' },
-    { name: 'Neon', need: 200, body: '#f0f', head: '#0ff', extra: 'glow' },
-    { name: 'Astronaut', need: 400, body: '#f8f9fa', head: '#74c0fc', extra: 'helm' },
-    { name: 'Gold', need: 800, body: '#fcc419', head: '#ffe066', extra: 'glow' },
-    { name: 'Ruslan', need: 1500, body: '#2b8a3e', head: '#ffd8a8', extra: 'grins' },
-    { name: 'Regenbogen', need: 3000, body: 'rainbow', head: '#ffffff', extra: 'glow' },
-  ];
+  // ---------- Spieler: eigener Charakter aus „Viktors Apokalypse“ (alle Skins frei) ----------
+  const CHAR_KEY = 'freifall-char';
   const player = new T.Group(); scene.add(player);
-  const limbs = [];
-  function buildPlayer(skin) {
-    while (player.children.length) player.remove(player.children[0]);
-    limbs.length = 0;
-    const bc = skin.body === 'rainbow' ? '#ff6b6b' : skin.body;
-    const opt = skin.extra === 'glow' ? glow(bc, 0.5) : undefined;
-    const torso = scl(sph(0.32, bc, 0, 0, 0, opt), 0.9, 0.6, 1.25); player.add(torso);
-    const head = sph(0.24, skin.head, 0, 0.05, -0.52, skin.extra === 'helm' ? Object.assign({ transparent: true, opacity: 0.85 }, glow('#4dabf7', 0.3)) : undefined); player.add(head);
-    for (const [x, z, a] of [[-0.42, -0.25, -0.7], [0.42, -0.25, 0.7], [-0.25, 0.48, -0.35], [0.25, 0.48, 0.35]]) {
-      const l = cyl(0.09, 0.09, 0.62, skin.body === 'rainbow' ? ['#ffd43b', '#69db7c', '#4dabf7', '#b197fc'][limbs.length] : bc, x, 0, z, 8, opt);
-      l.rotation.set(Math.PI / 2, 0, a); player.add(l); limbs.push(l);
+  const yawG = new T.Group(); yawG.rotation.y = Math.PI; player.add(yawG);
+  const poseG = new T.Group(); poseG.rotation.x = Math.PI / 2; yawG.add(poseG);
+  let rig = null, rigAnim = 0;
+  function buildPlayer() {
+    if (rig) poseG.remove(rig.root);
+    if (!window.CP) return;
+    rig = CP.build(CP.load(CHAR_KEY));
+    CP.anim(rig, { mode: 'walk', phase: 0, speed: 0 });
+    const b = new T.Box3().setFromObject(rig.root), h = Math.max(0.8, b.max.y - b.min.y), w = Math.max(b.max.x - b.min.x, b.max.z - b.min.z);
+    const sc = Math.min(1.25 / h, 1.5 / Math.max(0.5, w));
+    rig.root.scale.setScalar(sc);
+    rig.root.position.set(0, -((b.max.y + b.min.y) / 2) * sc, 0);
+    poseG.add(rig.root);
+  }
+  // Fallschirmspringer-Haltung: Arme und Beine gespreizt, flattern im Wind
+  function posePlayer(t, dt, wind) {
+    if (!rig) return;
+    rigAnim += dt;
+    CP.anim(rig, { mode: 'walk', phase: 0, speed: 0 });
+    const A = rig.arms || [], Lg = rig.legs || [], f = Math.sin(t * 13) * 0.12 * (0.4 + wind);
+    A.forEach((a, i) => { const s = i ? 1 : -1; a.arm.rotation.set(-0.25, 0, s * (1.35 + f)); a.elbow.rotation.set(-0.55 - f, 0, 0); });
+    Lg.forEach((l, i) => { const s = i ? 1 : -1; l.leg.rotation.set(0.15, 0, s * (0.32 + f * 0.6)); l.knee.rotation.set(0.75 + f, 0, 0); });
+    if (rig.neck) rig.neck.rotation.x = -0.5;
+    CP.fx(rig, dt);
+  }
+
+  // ---------- Spuren (Shop + Adventskalender) ----------
+  const TRAILS = [
+    { id: '', name: 'Keine', icon: '🚫', price: 0 },
+    { id: 'wind', name: 'Windstreifen', icon: '💨', price: 0, cols: ['#ffffff', '#cfe8ff'] },
+    { id: 'feuer', name: 'Feuer', icon: '🔥', price: 150, cols: ['#ff4d00', '#ffb000', '#ffe066'] },
+    { id: 'blasen', name: 'Blasen', icon: '🫧', price: 250, emo: '🫧' },
+    { id: 'neon', name: 'Neon', icon: '⚡', price: 400, cols: ['#00f5ff', '#ff00e6', '#39ff14'] },
+    { id: 'herzen', name: 'Herzen', icon: '💖', price: 600, emo: '💖' },
+    { id: 'regenbogen', name: 'Regenbogen', icon: '🌈', price: 900, cols: ['#ff3b3b', '#ff9f1c', '#ffe600', '#2ee86a', '#2ec6ff', '#7b5cff'] },
+    { id: 'geld', name: 'Geldregen', icon: '💸', price: 1500, emo: '💸' },
+    { id: 'walross', name: 'Walross-Spur', icon: '🦭', price: 2500, emo: '🦭' },
+    // nur aus dem Adventskalender
+    { id: 'schnee', name: 'Schneeflocken', icon: '❄️', adv: true, emo: '❄️' },
+    { id: 'kekse', name: 'Plätzchen', icon: '🍪', adv: true, emo: '🍪' },
+    { id: 'geschenke', name: 'Geschenke', icon: '🎁', adv: true, emo: '🎁' },
+    { id: 'glocken', name: 'Glöckchen', icon: '🔔', adv: true, emo: '🔔' },
+    { id: 'nordlicht', name: 'Nordlicht', icon: '🌌', adv: true, cols: ['#3dff9a', '#2ee8ff', '#a66bff'] },
+    { id: 'goldstern', name: 'Goldener Weihnachtsstern', icon: '🌟', adv: true, emo: '🌟', cols: ['#ffd700', '#fff3a0'] }
+  ];
+  const trailOf = (id) => TRAILS.find((x) => x.id === id) || TRAILS[0];
+  const emoTex = {};
+  function emoMat(e) {
+    if (!emoTex[e]) { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); g.font = '52px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(e, 32, 36); emoTex[e] = new T.CanvasTexture(c); }
+    return emoTex[e];
+  }
+  const dotTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.45, 'rgba(255,255,255,.8)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); return new T.CanvasTexture(c); })();
+  const TP = [];
+  for (let i = 0; i < 70; i++) { const sp = new T.Sprite(new T.SpriteMaterial({ color: '#fff', transparent: true, depthWrite: false })); sp.visible = false; scene.add(sp); TP.push({ sp, t: 0, life: 1 }); }
+  let tpI = 0, tpAcc = 0;
+  function updTrail(dt, on) {
+    const tr = trailOf(save.trail);
+    if (on && tr.id) {
+      tpAcc += dt * (tr.emo ? 22 : 45);
+      while (tpAcc > 1) {
+        tpAcc--;
+        const q = TP[tpI = (tpI + 1) % TP.length], m = q.sp.material;
+        const useEmo = tr.emo && (!tr.cols || Math.random() < 0.6);
+        m.map = useEmo ? emoMat(tr.emo) : dotTex; m.color.set(useEmo ? '#ffffff' : tr.cols[Math.floor(Math.random() * tr.cols.length)]); m.needsUpdate = true;
+        q.sp.position.set(p.x + (Math.random() - 0.5) * 0.9, p.y + 0.4 + Math.random() * 0.4, p.z + (Math.random() - 0.5) * 0.9);
+        q.t = 0; q.life = useEmo ? 1.1 : 0.7; q.s = useEmo ? 0.55 : 0.35 + Math.random() * 0.25; q.sp.visible = true;
+      }
     }
-    if (skin.extra === 'hut') { player.add(cyl(0.28, 0.28, 0.05, '#212529', 0, 0.28, -0.55, 14), cyl(0.17, 0.18, 0.28, '#212529', 0, 0.42, -0.55, 14)); }
-    if (skin.extra === 'zaehne') { const t1 = cone(0.04, 0.25, '#fffbea', 0.07, -0.05, -0.75, 6); t1.rotation.x = Math.PI / 2; const t2 = t1.clone(); t2.position.x = -0.07; player.add(t1, t2); }
-    if (skin.extra === 'grins') player.add(box(0.22, 0.03, 0.04, '#c92a2a', 0, 0.18, -0.72));
-    player.add(sph(0.04, '#000', 0.08, 0.25, -0.62), sph(0.04, '#000', -0.08, 0.25, -0.62));
+    for (const q of TP) {
+      if (!q.sp.visible) continue;
+      q.t += dt; const k = q.t / q.life;
+      if (k >= 1) { q.sp.visible = false; continue; }
+      q.sp.material.opacity = 1 - k; q.sp.scale.setScalar(q.s * (1 - k * 0.4));
+    }
   }
 
   // ---------- Spielstand ----------
   const SAVE_KEY = 'freifall-v2';
-  const save = store.get(SAVE_KEY, null) || { done: [0, 0, 0], stars: ['', '', ''], best: [{}, {}, {}], skin: 0, mode: 0, deaths: 0 };
-  const starsOf = (mi, n) => +(save.stars[mi][n] || 0);
-  function setStars(mi, n, v) {
-    let s = save.stars[mi];
-    while (s.length <= n) s += '0';
-    if (+s[n] < v) s = s.slice(0, n) + v + s.slice(n + 1);
-    save.stars[mi] = s;
-  }
-  const totalStars = () => save.stars.reduce((a, s) => a + [...s].reduce((b, c) => b + +c, 0), 0);
+  const save = Object.assign({ done: [0, 0, 0], best: [{}, {}, {}], mode: 0, deaths: 0, coins: 0, trails: ['', 'wind'], trail: 'wind' }, store.get(SAVE_KEY, null) || {});
+  delete save.stars; delete save.skin;
+  if (!Array.isArray(save.trails)) save.trails = ['', 'wind'];
   const modeOpen = (mi) => mi === 0 || (mi === 1 && save.done[0] >= NLV) || (mi === 2 && save.done[0] >= NLV && save.done[1] >= NLV);
   const persist = () => store.set(SAVE_KEY, save);
+  const COIN = [5, 8, 12];
+  function showCoins() { for (const id of ['coinH', 'coinM', 'coinS']) { const e = $(id); if (e) e.textContent = '🪙 ' + save.coins; } }
+  function addCoins(n) { save.coins += n; persist(); showCoins(); }
 
   // ---------- Zustand ----------
   const p = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 };
@@ -789,54 +808,56 @@
     Object.assign(p, { x: 0, y: level.height + 6, z: 0, vx: 0, vy: 0, vz: 0 });
     player.visible = true; player.scale.setScalar(1);
   }
-  function startLevel(mi, n) {
+  function startLevel(mi, n, quick) {
     curMode = mi; cur = n;
     buildLevel(mi, n);
     resetPlayer();
     levelT = 0; runT = 0; deaths = 0;
-    state = 'ready'; stateT = 1.4;
+    state = 'ready'; stateT = quick ? 0.7 : 1.1;
     const P = level.P;
-    setBig(`${P.mega ? '⭐ MEGA ⭐<br>' : ''}Level ${n + 1}<small>${MODES[mi].name} · ${level.th.name}</small>`);
+    setBig(`${P.mega ? '🔥 MEGA 🔥<br>' : ''}STAGE ${n + 1}<small>${level.th.name}</small>`, true);
     updateHud();
   }
   function restartLevel() {
-    for (const g of level.gems) { g.taken = false; g.mesh.visible = true; }
     resetPlayer(); levelT = 0; runT = 0;
-    state = 'ready'; stateT = 0.5; setBig(''); updateHud();
+    state = 'ready'; stateT = 0.35; setBig(''); updateHud();
   }
-  function setBig(html) { $('big').innerHTML = html; }
+  function setBig(html, pop) { const b = $('big'); b.innerHTML = html; if (pop) { b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop'); } }
   function flash(blue) {
     const f = $('flash'); f.classList.toggle('blue', !!blue); f.classList.add('on');
     requestAnimationFrame(() => requestAnimationFrame(() => f.classList.remove('on')));
   }
   function die() {
-    state = 'dead'; stateT = 0.85; deaths++; save.deaths = (save.deaths || 0) + 1;
-    flash(false); burst(0.35, 400, 0.6); setBig(['Autsch! 💥', 'Platsch – daneben!', 'Aua!', 'Nochmal!'][deaths % 4]); setWind(0);
+    state = 'dead'; stateT = 0.6; deaths++; save.deaths = (save.deaths || 0) + 1;
+    flash(false); burst(0.35, 400, 0.6); setBig('<span class="bad">' + ['OOF! 💥', 'Daneben!', 'Autsch!', 'Nochmal!'][deaths % 4] + '</span>', true); setWind(0);
     spawnBits(p.x, p.y, p.z, '#ff6b6b');
     player.visible = false;
     updateHud();
   }
   function win() {
-    state = 'won'; stateT = 1.7;
-    flash(true); burst(0.8, 2000, 0.5); setWind(0);
-    const got = level.gems.filter((g) => g.taken).length;
-    setStars(curMode, cur, got);
+    // Unten angekommen = sofort das nächste Level
+    state = 'won'; stateT = 0.55;
+    flash(true); burst(0.5, 2000, 0.4); setWind(0);
     const b = save.best[curMode][cur];
     if (!b || runT < b) save.best[curMode][cur] = Math.round(runT * 10) / 10;
     if (cur + 1 > save.done[curMode]) save.done[curMode] = cur + 1;
+    const c = COIN[curMode] * (level.P.mega ? 3 : 1); addCoins(c);
     persist();
-    spawnBits(p.x, 0.4, p.z, '#4dd4ff', 40);
-    setBig(`💦 Platsch!<small>⭐ ${got} / ${level.gems.length} · ${fmt(runT)}${deaths ? ' · 💀 ' + deaths : ''}</small>`);
-    [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => beep(f, 0.2), i * 100));
+    spawnBits(p.x, 0.4, p.z, '#4dd4ff', 30);
+    setBig(`<span class="ok">✔ STAGE ${cur + 1}</span><small>+${c} 🪙</small>`, true);
+    [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => beep(f, 0.15), i * 70));
   }
   const fmt = (t) => t.toFixed(1).replace('.', ',') + ' s';
   function updateHud() {
     if (!level) return;
-    $('lvl').innerHTML = `<span style="color:${MODES[curMode].col}">${MODES[curMode].name}</span> · Level ${cur + 1}${level.P.mega ? ' ⭐' : ''}`;
-    $('world').textContent = level.th.name;
-    $('gems').textContent = `⭐ ${level.gems.filter((g) => g.taken).length} / ${level.gems.length}`;
+    const md = MODES[curMode];
+    $('modeH').textContent = md.name.toUpperCase(); $('modeH').style.color = md.col;
+    $('lvl').textContent = `STAGE ${cur + 1}`;
+    $('world').textContent = level.th.name + (level.P.mega ? ' · MEGA' : '');
     $('deaths').textContent = `💀 ${deaths}`;
+    showCoins();
   }
+
 
   // Splitter
   const bits = [];
@@ -884,55 +905,74 @@
   canvas.addEventListener('pointerup', endJoy);
   canvas.addEventListener('pointercancel', endJoy);
   $('tMenu').addEventListener('click', pause);
+  $('tSkip').addEventListener('click', () => { if (playing && (state === 'fall' || state === 'ready')) restartLevel(); });
 
-  // ---------- Menü ----------
+  // ---------- Menü (Roblox-Stil) ----------
+  const openP = (id) => { for (const x of ['lvlPanel', 'shopPanel']) $(x).classList.toggle('hidden', x !== id); };
+  document.querySelectorAll('[data-close]').forEach((b) => { b.onclick = () => { $(b.dataset.close).classList.add('hidden'); beep(500, 0.05); }; });
   function renderMenu() {
     const mb = $('modes'); mb.textContent = '';
     MODES.forEach((md, i) => {
       const b = document.createElement('button');
-      b.className = 'modeBtn' + (i === curMode ? ' sel' : '') + (modeOpen(i) ? '' : ' lock');
+      b.className = 'rbtn modeBtn' + (i === curMode ? ' sel' : '') + (modeOpen(i) ? '' : ' lock');
       b.style.setProperty('--c', md.col);
       b.innerHTML = `${modeOpen(i) ? '' : '🔒 '}${md.name}<small>${save.done[i]} / ${NLV}</small><div class="bar"><i style="width:${save.done[i] / NLV * 100}%"></i></div>`;
       b.onclick = () => {
-        if (!modeOpen(i)) { $('modeInfo').textContent = i === 1 ? '🔒 Erst alle 1000 Normal-Level schaffen!' : '🔒 Erst Normal UND Hard komplett schaffen!'; beep(200, 0.15); return; }
-        curMode = i; save.mode = i; persist(); page = Math.floor(Math.min(save.done[i], NLV - 1) / 50); renderMenu();
+        if (!modeOpen(i)) { $('playInfo').textContent = i === 1 ? '🔒 Erst alle 1000 Normal-Level schaffen!' : '🔒 Erst Normal UND Hard komplett schaffen!'; beep(200, 0.15); return; }
+        curMode = i; save.mode = i; persist(); page = Math.floor(Math.min(save.done[i], NLV - 1) / 50); beep(700, 0.05); renderMenu();
       };
       mb.appendChild(b);
     });
-    const md = MODES[curMode];
     const nx = Math.min(save.done[curMode], NLV - 1);
-    $('modeInfo').innerHTML = `<b style="color:${md.col}">${md.name}</b> · ⭐ ${totalStars()} Sterne gesamt${save.done[curMode] >= NLV ? ' · ✅ geschafft!' : ''}`;
-    $('playBtn').textContent = playing === false && level && state !== 'menu' && $('playBtn').dataset.resume === '1' ? 'Weiter spielen' : `▶ Level ${nx + 1} (${THEMES[themeOf(curMode, nx)].name})`;
+    const resume = $('playBtn').dataset.resume === '1' && level && state !== 'menu' && level.mi === curMode;
+    $('playBtn').textContent = resume ? '▶ WEITER' : '▶ SPIELEN';
+    $('playInfo').textContent = resume ? `Stage ${cur + 1} · ${level.th.name}` : save.done[curMode] >= NLV ? '✅ Alle 1000 geschafft!' : `Stage ${nx + 1} · ${THEMES[themeOf(curMode, nx)].name}`;
+    showCoins(); renderLevels(); renderShop();
+  }
+  function renderLevels() {
     $('pgLbl').textContent = `${page * 50 + 1} – ${page * 50 + 50}`;
     $('pgPrev').disabled = page <= 0; $('pgNext').disabled = page >= NLV / 50 - 1;
     const box2 = $('levels'); box2.textContent = '';
     for (let i = page * 50; i < page * 50 + 50; i++) {
       const b = document.createElement('button');
       const open = i <= save.done[curMode];
-      const st = starsOf(curMode, i);
-      b.className = 'lvlBtn' + (i < save.done[curMode] ? ' ok' : '') + ((i + 1) % 25 === 0 ? ' mega' : '') + (i === save.done[curMode] ? ' next' : '');
+      b.className = 'rbtn lvlBtn' + (i < save.done[curMode] ? ' ok' : '') + ((i + 1) % 25 === 0 ? ' mega' : '') + (i === save.done[curMode] ? ' next' : '');
       b.disabled = !open;
-      b.innerHTML = `${i + 1}<small>${!open ? '🔒' : i < save.done[curMode] ? '⭐'.repeat(st) || '✓' : '▶'}</small>`;
+      b.textContent = open ? i + 1 : '🔒';
       b.title = THEMES[themeOf(curMode, i)].name;
-      b.onclick = () => play(curMode, i);
+      b.onclick = () => { openP(null); play(curMode, i); };
       box2.appendChild(b);
     }
-    const sk = $('skins'); sk.textContent = '';
-    const ts = totalStars();
-    SKINS.forEach((s, i) => {
-      const b = document.createElement('button');
-      b.className = 'skin' + (i === save.skin ? ' sel' : '');
-      b.disabled = ts < s.need;
-      b.textContent = ts < s.need ? `🔒 ${s.name} (${s.need}⭐)` : s.name;
-      b.onclick = () => { save.skin = i; persist(); buildPlayer(SKINS[i]); renderMenu(); };
-      sk.appendChild(b);
-    });
   }
-  $('pgPrev').onclick = () => { page = Math.max(0, page - 1); renderMenu(); };
-  $('pgNext').onclick = () => { page = Math.min(NLV / 50 - 1, page + 1); renderMenu(); };
+  function renderShop() {
+    const g = $('shopGrid'); g.textContent = '';
+    for (const tr of TRAILS) {
+      const own = save.trails.includes(tr.id), eq = save.trail === tr.id;
+      if (tr.adv && !own) continue;
+      const b = document.createElement('button');
+      b.className = 'rbtn shopIt' + (own ? ' own' : '') + (eq ? ' eq' : '') + (tr.adv ? ' adv' : '');
+      b.innerHTML = `<b>${tr.icon}</b>${tr.name}<small>${eq ? '✔ AUSGERÜSTET' : own ? 'Anziehen' : '🪙 ' + tr.price}</small>`;
+      b.onclick = () => {
+        if (!own) { if (save.coins < tr.price) { beep(180, 0.15); b.querySelector('small').textContent = '❌ zu wenig Münzen'; return; } save.coins -= tr.price; save.trails.push(tr.id); beep(880, 0.08); beep(1320, 0.12); }
+        save.trail = tr.id; persist(); renderShop(); showCoins();
+      };
+      g.appendChild(b);
+    }
+    const n = TRAILS.filter((t) => t.adv && !save.trails.includes(t.id)).length;
+    if (n) { const h = document.createElement('div'); h.className = 'rsub'; h.style.gridColumn = '1/-1'; h.textContent = `🎄 ${n} weitere Spuren gibt es nur im Adventskalender.`; g.appendChild(h); }
+  }
+  $('pgPrev').onclick = () => { page = Math.max(0, page - 1); renderLevels(); };
+  $('pgNext').onclick = () => { page = Math.min(NLV / 50 - 1, page + 1); renderLevels(); };
+  $('bLevels').onclick = () => { page = Math.floor(Math.min(save.done[curMode], NLV - 1) / 50); renderLevels(); openP('lvlPanel'); beep(600, 0.05); };
+  $('bShop').onclick = () => { renderShop(); openP('shopPanel'); beep(600, 0.05); };
+  $('bAvatar').onclick = () => {
+    if (!window.CP) return; openP(null); beep(600, 0.05);
+    $('menu').classList.add('hidden');
+    CP.open({ key: CHAR_KEY, theme: 'roblox', title: '👕 Avatar', onClose: () => { buildPlayer(); $('menu').classList.remove('hidden'); } });
+  };
 
   function play(mi, n) {
-    audio(); startWind();
+    audio(); startWind(); openP(null);
     $('menu').classList.add('hidden'); $('done').classList.add('hidden'); $('hud').classList.remove('hidden');
     $('playBtn').dataset.resume = '0';
     if (mi !== undefined) startLevel(mi, n);
@@ -951,11 +991,11 @@
   });
   $('doneBtn').addEventListener('click', () => { $('done').classList.add('hidden'); $('menu').classList.remove('hidden'); state = 'menu'; renderMenu(); });
 
+
   // ---------- Update ----------
   function updateWorld(t, dt) {
     for (const f of level.dyn) f(t);
     for (const pl of level.plates) if (pl.spin) { pl.rot = pl.spin * t + (pl.rot0 === undefined ? (pl.rot0 = pl.rot) : pl.rot0); pl.holder.rotation.y = pl.rot; }
-    for (const g of level.gems) if (!g.taken) g.mesh.rotation.y += dt * 2.5;
     const pool = level.pool;
     if (pool.move) {
       pool.x = pool.bx + Math.sin(t * pool.move.spd) * pool.move.amp;
@@ -982,7 +1022,7 @@
     if (state === 'won') {
       stateT -= dt;
       if (stateT <= 0) {
-        if (cur + 1 < NLV) startLevel(curMode, cur + 1);
+        if (cur + 1 < NLV) startLevel(curMode, cur + 1, true);
         else {
           state = 'menu'; playing = false; $('hud').classList.add('hidden');
           $('doneH').textContent = `🏆 ${MODES[curMode].name} geschafft!`;
@@ -1017,10 +1057,6 @@
         return;
       }
     }
-    for (const g of level.gems) {
-      if (g.taken) continue;
-      if (Math.hypot(g.x - p.x, (g.y - p.y) * 0.6, g.z - p.z) < 1.5) { g.taken = true; g.mesh.visible = false; beep(1200, 0.12, 0.08); beep(1600, 0.12, 0.06); updateHud(); }
-    }
     setWind(Math.abs(p.vy) / FALL);
     $('timer').textContent = fmt(runT);
     $('depthMark').style.top = clamp(1 - p.y / (level.height + 6), 0, 1) * 100 + '%';
@@ -1040,21 +1076,24 @@
       const tt = performance.now() / 1000;
       player.position.set(p.x, p.y, p.z);
       player.rotation.z = clamp(-p.vx * 0.03, -0.4, 0.4); player.rotation.x = clamp(p.vz * 0.03, -0.4, 0.4);
-      limbs.forEach((l, i) => { l.rotation.y = Math.sin(tt * 9 + i) * 0.25; });
+      posePlayer(tt, dt, playing ? Math.abs(p.vy) / ((level.P && level.P.fall) || 25) : 0.6);
+      updTrail(dt, player.visible && (!playing || state === 'fall'));
       const camH = 4.6;
-      camera.position.set(p.x * 0.85, p.y + camH, p.z * 0.85 + 1.2);
-      camera.lookAt(p.x, p.y - 8, p.z - 0.6);
+      const off = playing || innerWidth < 760 ? 0 : -2.4;
+      camera.position.set(p.x * 0.85 + off, p.y + camH, p.z * 0.85 + 1.2);
+      camera.lookAt(p.x + off, p.y - 8, p.z - 0.6);
       lamp.position.set(p.x, p.y + 3, p.z);
     }
     renderer.render(scene, camera);
     requestAnimationFrame(loop);
   }
 
-  buildPlayer(SKINS[save.skin] || SKINS[0]);
+  buildPlayer();
   buildLevel(curMode, Math.min(save.done[curMode], NLV - 1));
   renderMenu();
   requestAnimationFrame(loop);
 
   // Debug / Test
-  window.FF = { whatHit, update, botIn, buildLevel, startLevel, params, save, p, get level() { return level; }, get state() { return state; }, set state(v) { state = v; }, play, collide, THEMES, MODES, renderMenu, camera, scene, renderer };
+  window.FFX = { getCoins: () => save.coins, addCoins, owns: (id) => save.trails.includes(id), grant: (id) => { if (!save.trails.includes(id)) save.trails.push(id); persist(); renderShop(); }, equip: (id) => { save.trail = id; persist(); renderShop(); }, equipped: () => save.trail, TRAILS, pause: () => { if (playing) pause(); } };
+  window.FF = { buildPlayer, whatHit, update, botIn, buildLevel, startLevel, params, save, p, get level() { return level; }, get state() { return state; }, set state(v) { state = v; }, play, collide, THEMES, MODES, renderMenu, camera, scene, renderer };
 })();
