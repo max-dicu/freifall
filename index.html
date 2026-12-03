@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>Freifall – Der Dropper</title>
+  <link rel="stylesheet" href="style.css?v=2">
+</head>
+<body>
+  <canvas id="game"></canvas>
+
+  <div id="hud" class="hidden">
+    <div id="stats">
+      <div id="lvl">Level 1</div>
+      <div id="world">Küche</div>
+      <div><span id="gems">⭐ 0 / 3</span> · <span id="deaths">💀 0</span></div>
+    </div>
+    <div id="timer">0,0 s</div>
+    <div id="depth"><i id="depthMark"></i></div>
+    <div id="big"></div>
+    <div id="flash"></div>
+    <button id="tMenu" class="tbtn">☰</button>
+    <div id="joy"><div id="knob"></div></div>
+  </div>
+
+  <div id="menu" class="panel">
+    <h1>FREIFALL</h1>
+    <div class="tag">DER DROPPER · 3000 LEVEL</div>
+    <p class="sub">Spring in den Schacht, weich allem aus und lande genau im Wasser. Jedes Level ist eine andere Welt.</p>
+    <div id="modes"></div>
+    <div id="modeInfo"></div>
+    <button id="playBtn" class="big">Weiter</button>
+    <div id="pager"><button id="pgPrev">◀</button><span id="pgLbl">1 – 50</span><button id="pgNext">▶</button></div>
+    <div id="levels"></div>
+    <h3>Springer</h3>
+    <div id="skins"></div>
+    <div class="help desktop-only"><b>WASD</b> / <b>Pfeiltasten</b> lenken · <b>R</b> neu · <b>Esc</b> Pause</div>
+    <div class="help touch-only">Irgendwo hinlegen und ziehen = lenken</div>
+  </div>
+
+  <div id="done" class="panel hidden">
+    <h2 id="doneH">🏆</h2>
+    <p id="doneText"></p>
+    <button id="doneBtn" class="big">Zum Menü</button>
+  </div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="game.js?v=2"></script>
+</body>
+</html>
